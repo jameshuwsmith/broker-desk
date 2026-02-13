@@ -1,0 +1,663 @@
+import { useState, useEffect } from "react";
+
+// ─── VESSEL SEGMENTS ─────────────────────────────────────────
+const SEGMENTS = {
+  all:        { label: "All Segments", icon: "◈", color: "#94a3b8", bg: "#1e2128", accent: "#94a3b8" },
+  dry:        { label: "Dry Bulk",     icon: "⬡", color: "#f59e0b", bg: "#2d1f00", accent: "#fbbf24" },
+  tanker:     { label: "Tankers",      icon: "◉", color: "#ef4444", bg: "#2d0f0f", accent: "#f87171" },
+  container:  { label: "Containers",  icon: "▣", color: "#3b82f6", bg: "#0f1f3d", accent: "#60a5fa" },
+  lng:        { label: "LNG",         icon: "◈", color: "#06b6d4", bg: "#001f2d", accent: "#22d3ee" },
+  sp:         { label: "S&P",         icon: "◆", color: "#8b5cf6", bg: "#1a0f2d", accent: "#a78bfa" },
+  offshore:   { label: "Offshore",    icon: "⬟", color: "#10b981", bg: "#002d1a", accent: "#34d399" },
+};
+
+const SEG_ORDER = ["all","dry","tanker","container","lng","sp","offshore"];
+
+// ─── SUB-TYPES PER SEGMENT ───────────────────────────────────
+const SUB_TYPES = {
+  dry:       ["Capesize","Newcastlemax","Panamax","Kamsarmax","Ultramax","Supramax","Handymax","Handysize"],
+  tanker:    ["VLCC","Suezmax","Aframax","Panamax","MR","Handy","Chemical","Asphalt"],
+  container: ["ULCV (18000+ TEU)","Neo-Panamax","Panamax","Sub-Panamax","Feeder","Small Feeder"],
+  lng:       ["Q-Flex","Q-Max","Standard LNG","Small-Scale LNG","FSRU","FSU"],
+  sp:        ["Newbuilding","Secondhand","Demolition"],
+  offshore:  ["AHTS","PSV","MPSV","OSCV","DSV","Well Intervention","Jack-Up","Semi-Sub","FPSO","FSO"],
+};
+
+// ─── SAMPLE DATA ─────────────────────────────────────────────
+const VESSELS = [
+  { imo:"9111001", name:"MV Pacific Star",    segment:"dry",       sub:"Capesize",        flag:"HK", built:2018, dwt:"180,000", teu:null,  owner:"Pacific Bulk",   status:"at_sea",    lastPort:"Salvador",   nextPort:"Shanghai" },
+  { imo:"9111002", name:"MV Nordic Pride",    segment:"dry",       sub:"Panamax",         flag:"NO", built:2020, dwt:"82,000",  teu:null,  owner:"Klaveness",      status:"loading",   lastPort:"Port Kembla",nextPort:"Rotterdam" },
+  { imo:"9111003", name:"MV Golden Horizon",  segment:"dry",       sub:"Supramax",        flag:"BM", built:2019, dwt:"58,000",  teu:null,  owner:"Golden Ocean",   status:"idle",      lastPort:"Mobile",     nextPort:"Singapore" },
+  { imo:"9111004", name:"MT Rhine Spirit",    segment:"tanker",    sub:"MR",              flag:"DE", built:2021, dwt:"50,000",  teu:null,  owner:"Oldendorff",     status:"at_sea",    lastPort:"Rotterdam",  nextPort:"Singapore" },
+  { imo:"9111005", name:"MT Arabian Queen",   segment:"tanker",    sub:"VLCC",            flag:"SG", built:2017, dwt:"298,000", teu:null,  owner:"Frontline",      status:"loading",   lastPort:"Ras Tanura", nextPort:"Ningbo" },
+  { imo:"9111006", name:"MT Black Sea",       segment:"tanker",    sub:"Aframax",         flag:"GR", built:2019, dwt:"115,000", teu:null,  owner:"TMS Tankers",    status:"at_sea",    lastPort:"Novorossiysk",nextPort:"Augusta" },
+  { imo:"9111007", name:"MSC Olympia",        segment:"container", sub:"Neo-Panamax",     flag:"PA", built:2022, dwt:"145,000", teu:"14,000", owner:"MSC",         status:"at_sea",    lastPort:"Yantian",    nextPort:"Rotterdam" },
+  { imo:"9111008", name:"Ever Forward",       segment:"container", sub:"ULCV (18000+ TEU)",flag:"TW",built:2021, dwt:"220,000", teu:"23,992",owner:"Evergreen",    status:"loading",   lastPort:"Kaohsiung",  nextPort:"Felixstowe" },
+  { imo:"9111009", name:"Maersk Elba",        segment:"container", sub:"Feeder",          flag:"DK", built:2018, dwt:"18,000",  teu:"1,800", owner:"Maersk",       status:"idle",      lastPort:"Gothenburg", nextPort:"Aarhus" },
+  { imo:"9111010", name:"Golar Arctic",       segment:"lng",       sub:"Standard LNG",    flag:"MH", built:2020, dwt:"95,000",  teu:null,  owner:"Golar LNG",      status:"at_sea",    lastPort:"Sabine Pass",nextPort:"Zeebrugge" },
+  { imo:"9111011", name:"Flex Endeavour",     segment:"lng",       sub:"Q-Flex",          flag:"MH", built:2019, dwt:"127,000", teu:null,  owner:"Flex LNG",       status:"loading",   lastPort:"Ras Laffan", nextPort:"Osaka" },
+  { imo:"9111012", name:"Neptune FSRU",       segment:"lng",       sub:"FSRU",            flag:"MH", built:2016, dwt:"82,000",  teu:null,  owner:"Neptune Energy",  status:"fixed_loc", lastPort:"Höegh",     nextPort:"—" },
+  { imo:"9111013", name:"MV Cape Victoria",   segment:"sp",        sub:"Secondhand",      flag:"HK", built:2014, dwt:"177,000", teu:null,  owner:"Seller: BHP",    status:"for_sale",  lastPort:"Dampier",    nextPort:"—" },
+  { imo:"9111014", name:"MT Sunrise",         segment:"sp",        sub:"Newbuilding",     flag:"—",  built:2025, dwt:"115,000", teu:null,  owner:"Hyundai HI",     status:"on_order",  lastPort:"—",          nextPort:"—" },
+  { imo:"9111015", name:"MT Old Faithful",    segment:"sp",        sub:"Demolition",      flag:"GR", built:2003, dwt:"299,000", teu:null,  owner:"Eurotankers",    status:"demolition",lastPort:"Alang",      nextPort:"—" },
+  { imo:"9111016", name:"Normand Clipper",    segment:"offshore",  sub:"AHTS",            flag:"NO", built:2016, dwt:"7,200",   teu:null,  owner:"Solstad",        status:"at_sea",    lastPort:"Bergen",     nextPort:"Stavanger" },
+  { imo:"9111017", name:"Island Contender",   segment:"offshore",  sub:"PSV",             flag:"NO", built:2018, dwt:"4,500",   teu:null,  owner:"Island Offshore",status:"idle",      lastPort:"Aberdeen",   nextPort:"—" },
+  { imo:"9111018", name:"Borealis",           segment:"offshore",  sub:"OSCV",            flag:"NO", built:2020, dwt:"14,000",  teu:null,  owner:"Subsea 7",       status:"at_sea",    lastPort:"Stavanger",  nextPort:"Dundee" },
+];
+
+const FIXTURES = [
+  { id:"CHT-2024-0041", segment:"dry",       type:"Voyage",       vessel:"MV Pacific Star",    sub:"Capesize",      owner:"Pacific Bulk",    charterer:"Cargill",     loadPort:"Salvador",       dischargePort:"Shanghai",   commodity:"Iron Ore",  qty:"170,000 MT", rate:"$18.50/MT",  demRate:"$25,000/day", laycan:"20–25 Jan", status:"completed", freight:3145000 },
+  { id:"CHT-2024-0042", segment:"dry",       type:"Voyage",       vessel:"MV Nordic Pride",    sub:"Panamax",       owner:"Klaveness",       charterer:"Cargill",     loadPort:"Port Kembla",    dischargePort:"Rotterdam",  commodity:"Coal",      qty:"75,000 MT",  rate:"$22.00/MT",  demRate:"$18,000/day", laycan:"28 Jan–2 Feb", status:"fixed",    freight:1650000 },
+  { id:"CHT-2024-0043", segment:"dry",       type:"Voyage",       vessel:"MV Golden Horizon",  sub:"Supramax",      owner:"Golden Ocean",    charterer:"Cargill",     loadPort:"Mobile",         dischargePort:"Singapore",  commodity:"Grain",     qty:"52,000 MT",  rate:"$31.00/MT",  demRate:"$15,000/day", laycan:"1–7 Feb",     status:"on_subs",  freight:1612000 },
+  { id:"CHT-2024-0044", segment:"tanker",    type:"Voyage",       vessel:"MT Arabian Queen",   sub:"VLCC",          owner:"Frontline",       charterer:"Aramco",      loadPort:"Ras Tanura",     dischargePort:"Ningbo",     commodity:"Crude Oil", qty:"280,000 MT", rate:"WS 62.5",    demRate:"$35,000/day", laycan:"5–10 Feb",    status:"fixed",    freight:4200000 },
+  { id:"CHT-2024-0045", segment:"tanker",    type:"Voyage",       vessel:"MT Rhine Spirit",    sub:"MR",            owner:"Oldendorff",      charterer:"Vitol",       loadPort:"Rotterdam",      dischargePort:"Singapore",  commodity:"Jet Fuel",  qty:"45,000 MT",  rate:"$40.00/MT",  demRate:"$12,000/day", laycan:"10–15 Feb",   status:"subjects", freight:1800000 },
+  { id:"CHT-2024-0046", segment:"container", type:"Time Charter", vessel:"MSC Olympia",        sub:"Neo-Panamax",   owner:"MSC",             charterer:"Hapag-Lloyd",  loadPort:"—",             dischargePort:"—",          commodity:"—",         qty:"—",           rate:"$28,000/day", demRate:"—",           laycan:"—",           status:"fixed",    freight:null },
+  { id:"CHT-2024-0047", segment:"container", type:"Slot Charter", vessel:"Ever Forward",       sub:"ULCV",          owner:"Evergreen",       charterer:"CMA CGM",     loadPort:"Kaohsiung",      dischargePort:"Felixstowe", commodity:"General",   qty:"1,200 TEU",  rate:"$1,800/TEU", demRate:"—",           laycan:"1–3 Feb",     status:"on_subs",  freight:2160000 },
+  { id:"CHT-2024-0048", segment:"lng",       type:"Voyage",       vessel:"Golar Arctic",       sub:"Standard LNG",  owner:"Golar LNG",       charterer:"Shell",       loadPort:"Sabine Pass",    dischargePort:"Zeebrugge",  commodity:"LNG",       qty:"65,000 MT",  rate:"$55.00/MT",  demRate:"$45,000/day", laycan:"15–20 Feb",   status:"fixed",    freight:3575000 },
+  { id:"CHT-2024-0049", segment:"lng",       type:"Time Charter", vessel:"Flex Endeavour",     sub:"Q-Flex",        owner:"Flex LNG",        charterer:"TotalEnergies",loadPort:"—",             dischargePort:"—",          commodity:"—",         qty:"—",           rate:"$85,000/day", demRate:"—",           laycan:"—",           status:"subjects", freight:null },
+  { id:"SP-2024-0001",  segment:"sp",        type:"Sale",         vessel:"MV Cape Victoria",   sub:"Secondhand",    owner:"BHP",             charterer:"Pacific Bulk", loadPort:"—",             dischargePort:"—",          commodity:"—",         qty:"—",           rate:"$28M",        demRate:"—",           laycan:"—",           status:"on_subs",  freight:null },
+  { id:"SP-2024-0002",  segment:"sp",        type:"Newbuilding",  vessel:"MT Sunrise",         sub:"Newbuilding",   owner:"Hyundai HI",      charterer:"Frontline",   loadPort:"—",             dischargePort:"—",          commodity:"—",         qty:"—",           rate:"$82M",        demRate:"—",           laycan:"Q3 2025",     status:"fixed",    freight:null },
+  { id:"CHT-2024-0050", segment:"offshore",  type:"Time Charter", vessel:"Normand Clipper",    sub:"AHTS",          owner:"Solstad",         charterer:"Equinor",     loadPort:"—",             dischargePort:"—",          commodity:"—",         qty:"—",           rate:"$28,500/day", demRate:"—",           laycan:"1 Feb",       status:"fixed",    freight:null },
+  { id:"CHT-2024-0051", segment:"offshore",  type:"Spot",         vessel:"Island Contender",   sub:"PSV",           owner:"Island Offshore", charterer:"BP",          loadPort:"Aberdeen",       dischargePort:"Brae Alpha", commodity:"Deck Cargo",qty:"800 MT",      rate:"$15,000/day", demRate:"—",           laycan:"3–5 Feb",     status:"subjects", freight:null },
+];
+
+const CLAIMS = [
+  { ref:"DEM-2024-001", segment:"dry",     fixture:"CHT-2024-0041", vessel:"MV Pacific Star",  claimant:"Pacific Bulk",  respondent:"Cargill",       claimed:47500,  agreed:42000,  currency:"USD", submitted:"20 Mar 2024", status:"agreed",   days:25 },
+  { ref:"DEM-2024-002", segment:"dry",     fixture:"CHT-2024-0042", vessel:"MV Nordic Pride",  claimant:"Klaveness",     respondent:"Cargill",       claimed:28000,  agreed:null,   currency:"USD", submitted:"15 Feb 2024", status:"submitted",days:58 },
+  { ref:"DEM-2024-003", segment:"tanker",  fixture:"CHT-2024-0044", vessel:"MT Arabian Queen", claimant:"Frontline",     respondent:"Aramco",        claimed:105000, agreed:null,   currency:"USD", submitted:"18 Feb 2024", status:"disputed", days:22 },
+  { ref:"DEM-2024-004", segment:"lng",     fixture:"CHT-2024-0048", vessel:"Golar Arctic",     claimant:"Golar LNG",     respondent:"Shell",         claimed:67500,  agreed:67500,  currency:"USD", submitted:"1 Mar 2024",  status:"agreed",   days:10 },
+  { ref:"DEM-2024-005", segment:"offshore",fixture:"CHT-2024-0051", vessel:"Island Contender", claimant:"Island Offshore",respondent:"BP",           claimed:15000,  agreed:null,   currency:"USD", submitted:"10 Feb 2024", status:"submitted",days:30 },
+];
+
+const INVOICES = [
+  { ref:"INV-2024-001", segment:"dry",       fixture:"CHT-2024-0041", type:"Freight",     issuer:"Pacific Bulk",   recipient:"Cargill",      amount:3145000, currency:"USD", issued:"1 Mar 2024",  due:"31 Mar 2024", status:"paid",    overdue:0 },
+  { ref:"INV-2024-002", segment:"dry",       fixture:"CHT-2024-0041", type:"Demurrage",   issuer:"Pacific Bulk",   recipient:"Cargill",      amount:42000,   currency:"USD", issued:"25 Mar 2024", due:"24 Apr 2024", status:"issued",  overdue:0 },
+  { ref:"INV-2024-003", segment:"dry",       fixture:"CHT-2024-0042", type:"Freight",     issuer:"Klaveness",      recipient:"Cargill",      amount:1650000, currency:"USD", issued:"10 Feb 2024", due:"11 Mar 2024", status:"overdue", overdue:42 },
+  { ref:"INV-2024-004", segment:"tanker",    fixture:"CHT-2024-0044", type:"Freight",     issuer:"Frontline",      recipient:"Aramco",       amount:4200000, currency:"USD", issued:"15 Feb 2024", due:"15 Mar 2024", status:"issued",  overdue:0 },
+  { ref:"INV-2024-005", segment:"tanker",    fixture:"CHT-2024-0044", type:"Demurrage",   issuer:"Frontline",      recipient:"Aramco",       amount:105000,  currency:"USD", issued:"1 Mar 2024",  due:"31 Mar 2024", status:"issued",  overdue:0 },
+  { ref:"INV-2024-006", segment:"container", fixture:"CHT-2024-0046", type:"Hire",        issuer:"MSC",            recipient:"Hapag-Lloyd",  amount:840000,  currency:"USD", issued:"1 Feb 2024",  due:"1 Mar 2024",  status:"overdue", overdue:19 },
+  { ref:"INV-2024-007", segment:"lng",       fixture:"CHT-2024-0048", type:"Freight",     issuer:"Golar LNG",      recipient:"Shell",        amount:3575000, currency:"USD", issued:"20 Feb 2024", due:"21 Mar 2024", status:"paid",    overdue:0 },
+  { ref:"INV-2024-008", segment:"offshore",  fixture:"CHT-2024-0050", type:"Hire",        issuer:"Solstad",        recipient:"Equinor",      amount:855000,  currency:"USD", issued:"1 Feb 2024",  due:"1 Mar 2024",  status:"paid",    overdue:0 },
+  { ref:"INV-2024-009", segment:"sp",        fixture:"SP-2024-0002",  type:"Commission",  issuer:"BH&Co",          recipient:"Frontline",    amount:410000,  currency:"USD", issued:"5 Feb 2024",  due:"5 Mar 2024",  status:"issued",  overdue:0 },
+];
+
+// ─── HELPERS ─────────────────────────────────────────────────
+const fmt  = n => n != null ? "$" + n.toLocaleString() : "—";
+const fmtM = n => n != null ? "$" + (n/1e6).toFixed(1) + "M" : "—";
+
+const STATUS_CFG = {
+  completed:  { bg:"#0f2d1a", text:"#34d399", dot:"#34d399" },
+  fixed:      { bg:"#0f1f3d", text:"#60a5fa", dot:"#60a5fa" },
+  on_subs:    { bg:"#2d2200", text:"#fbbf24", dot:"#fbbf24" },
+  subjects:   { bg:"#2d1800", text:"#fb923c", dot:"#fb923c" },
+  failed:     { bg:"#2d0f0f", text:"#f87171", dot:"#f87171" },
+  in_progress:{ bg:"#0f1f3d", text:"#60a5fa", dot:"#60a5fa" },
+  planned:    { bg:"#1c1025", text:"#a78bfa", dot:"#a78bfa" },
+  agreed:     { bg:"#0f2d1a", text:"#34d399", dot:"#34d399" },
+  submitted:  { bg:"#2d2200", text:"#fbbf24", dot:"#fbbf24" },
+  disputed:   { bg:"#2d0f0f", text:"#f87171", dot:"#f87171" },
+  paid:       { bg:"#0f2d1a", text:"#34d399", dot:"#34d399" },
+  issued:     { bg:"#0f1f3d", text:"#60a5fa", dot:"#60a5fa" },
+  overdue:    { bg:"#2d0f0f", text:"#f87171", dot:"#f87171" },
+  at_sea:     { bg:"#0f1f3d", text:"#60a5fa", dot:"#60a5fa" },
+  loading:    { bg:"#2d2200", text:"#fbbf24", dot:"#fbbf24" },
+  discharging:{ bg:"#001f10", text:"#34d399", dot:"#34d399" },
+  idle:       { bg:"#16181e", text:"#6b7280", dot:"#6b7280" },
+  for_sale:   { bg:"#1a0f2d", text:"#a78bfa", dot:"#a78bfa" },
+  on_order:   { bg:"#001f2d", text:"#22d3ee", dot:"#22d3ee" },
+  demolition: { bg:"#1a0a00", text:"#f97316", dot:"#f97316" },
+  fixed_loc:  { bg:"#001f10", text:"#34d399", dot:"#34d399" },
+};
+
+const StatusPill = ({ status }) => {
+  const s = STATUS_CFG[status] || STATUS_CFG.idle;
+  return (
+    <span style={{ display:"inline-flex", alignItems:"center", gap:5,
+      background:s.bg, color:s.text, padding:"3px 10px", borderRadius:20,
+      fontSize:10, fontWeight:700, letterSpacing:"0.05em", textTransform:"uppercase", whiteSpace:"nowrap" }}>
+      <span style={{ width:5, height:5, borderRadius:"50%", background:s.dot, flexShrink:0 }} />
+      {status.replace(/_/g," ")}
+    </span>
+  );
+};
+
+const SegBadge = ({ segment }) => {
+  const s = SEGMENTS[segment] || SEGMENTS.all;
+  return (
+    <span style={{ display:"inline-flex", alignItems:"center", gap:4,
+      color:s.color, background:s.bg, padding:"3px 10px", borderRadius:20,
+      fontSize:10, fontWeight:700, letterSpacing:"0.05em", textTransform:"uppercase", whiteSpace:"nowrap" }}>
+      <span style={{ fontSize:9 }}>{s.icon}</span>{s.label}
+    </span>
+  );
+};
+
+// ─── COMPONENTS ──────────────────────────────────────────────
+const Metric = ({ label, value, sub, accent, small }) => (
+  <div style={{ background:"#0d0f14", border:"1px solid #1e2128", borderRadius:12, padding:"18px 22px", display:"flex", flexDirection:"column", gap:5 }}>
+    <span style={{ fontSize:10, color:"#6b7280", letterSpacing:"0.09em", textTransform:"uppercase", fontWeight:700 }}>{label}</span>
+    <span style={{ fontSize: small ? 20 : 26, fontWeight:700, color:accent||"#f1f3f5", fontFamily:"'DM Mono',monospace", letterSpacing:"-0.02em" }}>{value}</span>
+    {sub && <span style={{ fontSize:11, color:"#4b5563" }}>{sub}</span>}
+  </div>
+);
+
+const Table = ({ columns, rows }) => (
+  <div style={{ overflowX:"auto" }}>
+    <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
+      <thead>
+        <tr style={{ borderBottom:"1px solid #1a1c23" }}>
+          {columns.map(c => (
+            <th key={c.key} style={{ padding:"9px 14px", textAlign:"left", color:"#4b5563", fontWeight:700,
+              fontSize:10, letterSpacing:"0.08em", textTransform:"uppercase", whiteSpace:"nowrap" }}>{c.label}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.length === 0 ? (
+          <tr><td colSpan={columns.length} style={{ padding:"32px 14px", textAlign:"center", color:"#374151", fontSize:13 }}>No records match current filter</td></tr>
+        ) : rows.map((row, i) => (
+          <tr key={i} style={{ borderBottom:"1px solid #13151a", cursor:"default", transition:"background 0.1s" }}
+            onMouseEnter={e => e.currentTarget.style.background="#111520"}
+            onMouseLeave={e => e.currentTarget.style.background="transparent"}>
+            {columns.map(c => (
+              <td key={c.key} style={{ padding:"11px 14px", color: c.dim ? "#6b7280" : "#c9d1d9",
+                fontFamily: c.mono ? "'DM Mono',monospace" : "inherit", whiteSpace:"nowrap" }}>
+                {c.render ? c.render(row[c.key], row) : row[c.key]}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+const Section = ({ title, children, action, accent }) => (
+  <div style={{ background:"#0a0c10", border:`1px solid ${accent ? accent + "33" : "#1e2128"}`, borderRadius:14, overflow:"hidden" }}>
+    <div style={{ padding:"15px 22px", borderBottom:"1px solid #1a1c23",
+      display:"flex", justifyContent:"space-between", alignItems:"center",
+      background: accent ? accent + "08" : "transparent" }}>
+      <span style={{ fontWeight:700, fontSize:13, color:"#e5e7eb", letterSpacing:"0.01em" }}>{title}</span>
+      {action}
+    </div>
+    {children}
+  </div>
+);
+
+const AddBtn = ({ label }) => (
+  <button style={{ background:"#1d4ed8", color:"#fff", border:"none", borderRadius:8,
+    padding:"6px 14px", fontSize:11, fontWeight:700, cursor:"pointer", letterSpacing:"0.05em" }}>
+    {label}
+  </button>
+);
+
+// ─── SEGMENT FILTER BAR ───────────────────────────────────────
+const SegmentBar = ({ active, onChange, counts }) => (
+  <div style={{ display:"flex", gap:6, flexWrap:"wrap", padding:"16px 24px", borderBottom:"1px solid #1a1c23",
+    background:"#080a0f", position:"sticky", top:60, zIndex:50 }}>
+    {SEG_ORDER.map(id => {
+      const s = SEGMENTS[id];
+      const isActive = active === id;
+      const count = counts?.[id];
+      return (
+        <button key={id} onClick={() => onChange(id)} style={{
+          display:"inline-flex", alignItems:"center", gap:7,
+          padding:"7px 16px", borderRadius:24,
+          background: isActive ? s.bg : "transparent",
+          color: isActive ? s.color : "#4b5563",
+          border: isActive ? `1px solid ${s.color}44` : "1px solid #1e2128",
+          cursor:"pointer", fontSize:12, fontWeight: isActive ? 700 : 500,
+          letterSpacing:"0.03em", transition:"all 0.15s"
+        }}>
+          <span style={{ fontSize:11 }}>{s.icon}</span>
+          {s.label}
+          {count !== undefined && (
+            <span style={{ background: isActive ? s.color+"22" : "#1e2128",
+              color: isActive ? s.color : "#6b7280",
+              padding:"1px 7px", borderRadius:10, fontSize:10, fontWeight:700 }}>
+              {count}
+            </span>
+          )}
+        </button>
+      );
+    })}
+  </div>
+);
+
+// ─── TABS ─────────────────────────────────────────────────────
+const NAV = [
+  { id:"overview",    label:"Overview" },
+  { id:"chartering",  label:"Chartering" },
+  { id:"operations",  label:"Operations" },
+  { id:"postfixture", label:"Post-Fixture" },
+  { id:"finance",     label:"Finance" },
+  { id:"fleet",       label:"Fleet" },
+];
+
+// ─── OVERVIEW ─────────────────────────────────────────────────
+const OverviewTab = ({ seg }) => {
+  const fx  = seg === "all" ? FIXTURES : FIXTURES.filter(f => f.segment === seg);
+  const vs  = seg === "all" ? VESSELS  : VESSELS.filter(v => v.segment === seg);
+  const cl  = seg === "all" ? CLAIMS   : CLAIMS.filter(c => c.segment === seg);
+  const inv = seg === "all" ? INVOICES : INVOICES.filter(i => i.segment === seg);
+  const segCfg = SEGMENTS[seg];
+
+  const active = fx.filter(f => ["fixed","on_subs","subjects"].includes(f.status)).length;
+  const totalFreight = fx.reduce((a,f) => a + (f.freight||0), 0);
+  const openClaims = cl.filter(c => !["agreed","paid"].includes(c.status)).length;
+  const overdueInv = inv.filter(i => i.status === "overdue").length;
+  const atSea = vs.filter(v => v.status === "at_sea").length;
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:22 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(165px,1fr))", gap:14 }}>
+        <Metric label="Active Fixtures"   value={active}           sub="Fixed / on subs / subjects" accent={segCfg.accent} />
+        <Metric label="Freight Pipeline"  value={fmtM(totalFreight)} sub="Gross freight value"       accent="#34d399" />
+        <Metric label="Open Dem Claims"   value={openClaims}       sub="Awaiting agreement"          accent="#fbbf24" />
+        <Metric label="Overdue Invoices"  value={overdueInv}       sub="Requires action"             accent="#f87171" />
+        <Metric label="Vessels at Sea"    value={`${atSea} / ${vs.length}`} sub="In segment"        accent="#60a5fa" />
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:18 }}>
+        <Section title="Recent Fixtures" accent={segCfg.color}>
+          <Table columns={[
+            { key:"id",       label:"Ref",      mono:true },
+            { key:"segment",  label:"Segment",  render: v => <SegBadge segment={v} /> },
+            { key:"vessel",   label:"Vessel" },
+            { key:"commodity",label:"Cargo" },
+            { key:"status",   label:"Status",   render: v => <StatusPill status={v} /> },
+          ]} rows={fx.slice(0,6)} />
+        </Section>
+        <Section title="Fleet Overview" accent={segCfg.color}>
+          <Table columns={[
+            { key:"name",     label:"Vessel" },
+            { key:"sub",      label:"Class" },
+            { key:"lastPort", label:"Last Port", dim:true },
+            { key:"nextPort", label:"Next Port" },
+            { key:"status",   label:"Status",    render: v => <StatusPill status={v} /> },
+          ]} rows={vs.slice(0,6)} />
+        </Section>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:18 }}>
+        <Section title="Open Claims" accent={segCfg.color}>
+          <Table columns={[
+            { key:"ref",       label:"Ref",      mono:true },
+            { key:"vessel",    label:"Vessel" },
+            { key:"claimed",   label:"Claimed",  mono:true, render: v => fmt(v) },
+            { key:"days",      label:"Age",      render: v => <span style={{ color:v>45?"#f87171":"#9ca3af", fontFamily:"'DM Mono',monospace" }}>{v}d</span> },
+            { key:"status",    label:"Status",   render: v => <StatusPill status={v} /> },
+          ]} rows={cl.filter(c=>c.status!=="agreed")} />
+        </Section>
+        <Section title="Invoice Aging" accent={segCfg.color}>
+          <Table columns={[
+            { key:"ref",     label:"Ref",     mono:true },
+            { key:"type",    label:"Type" },
+            { key:"amount",  label:"Amount",  mono:true, render: v => fmt(v) },
+            { key:"overdue", label:"Overdue", render: v => v > 0 ? <span style={{ color:"#f87171", fontFamily:"'DM Mono',monospace", fontWeight:700 }}>{v}d</span> : <span style={{ color:"#374151" }}>—</span> },
+            { key:"status",  label:"Status",  render: v => <StatusPill status={v} /> },
+          ]} rows={inv.filter(i=>!["paid","cancelled"].includes(i.status))} />
+        </Section>
+      </div>
+    </div>
+  );
+};
+
+// ─── CHARTERING ───────────────────────────────────────────────
+const CharteringTab = ({ seg }) => {
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [subFilter, setSubFilter]       = useState("all");
+
+  const segFx   = seg === "all" ? FIXTURES : FIXTURES.filter(f => f.segment === seg);
+  const subTypes = seg !== "all" ? ["all", ...(SUB_TYPES[seg] || [])] : ["all"];
+  const statuses = ["all","subjects","on_subs","fixed","completed","failed"];
+
+  const filtered = segFx
+    .filter(f => statusFilter === "all" || f.status === statusFilter)
+    .filter(f => subFilter   === "all" || f.sub    === subFilter);
+
+  const segCfg = SEGMENTS[seg];
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:18 }}>
+      <div style={{ display:"flex", gap:16, flexWrap:"wrap", alignItems:"flex-start" }}>
+        <div>
+          <div style={{ fontSize:10, color:"#4b5563", letterSpacing:"0.08em", textTransform:"uppercase", fontWeight:700, marginBottom:7 }}>Status</div>
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+            {statuses.map(s => (
+              <button key={s} onClick={() => setStatusFilter(s)} style={{
+                padding:"5px 12px", borderRadius:18,
+                background: statusFilter===s ? "#1d4ed8" : "#0d0f14",
+                color: statusFilter===s ? "#fff" : "#6b7280",
+                border: statusFilter===s ? "1px solid #1d4ed8" : "1px solid #1e2128",
+                cursor:"pointer", fontSize:11, fontWeight:600, letterSpacing:"0.04em", textTransform:"uppercase"
+              }}>{s.replace(/_/g," ")}</button>
+            ))}
+          </div>
+        </div>
+        {seg !== "all" && subTypes.length > 1 && (
+          <div>
+            <div style={{ fontSize:10, color:"#4b5563", letterSpacing:"0.08em", textTransform:"uppercase", fontWeight:700, marginBottom:7 }}>Vessel Class</div>
+            <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+              {subTypes.map(s => (
+                <button key={s} onClick={() => setSubFilter(s)} style={{
+                  padding:"5px 12px", borderRadius:18,
+                  background: subFilter===s ? segCfg.bg : "#0d0f14",
+                  color: subFilter===s ? segCfg.color : "#6b7280",
+                  border: subFilter===s ? `1px solid ${segCfg.color}44` : "1px solid #1e2128",
+                  cursor:"pointer", fontSize:11, fontWeight:600, letterSpacing:"0.03em"
+                }}>{s}</button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <Section title={`Fixture Register — ${filtered.length} record${filtered.length!==1?"s":""}`}
+        accent={segCfg.color}
+        action={<AddBtn label="+ NEW FIXTURE" />}>
+        <Table columns={[
+          { key:"id",           label:"Fixture Ref",  mono:true },
+          { key:"segment",      label:"Segment",      render: v => <SegBadge segment={v} /> },
+          { key:"type",         label:"Type" },
+          { key:"vessel",       label:"Vessel" },
+          { key:"sub",          label:"Class" },
+          { key:"owner",        label:"Owner" },
+          { key:"charterer",    label:"Charterer" },
+          { key:"loadPort",     label:"Load",         dim:true },
+          { key:"dischargePort",label:"Discharge",    dim:true },
+          { key:"commodity",    label:"Commodity" },
+          { key:"qty",          label:"Quantity",     mono:true },
+          { key:"rate",         label:"Rate",         mono:true },
+          { key:"laycan",       label:"Laycan" },
+          { key:"status",       label:"Status",       render: v => <StatusPill status={v} /> },
+        ]} rows={filtered} />
+      </Section>
+    </div>
+  );
+};
+
+// ─── OPERATIONS ───────────────────────────────────────────────
+const OperationsTab = ({ seg }) => {
+  const vs = seg === "all" ? VESSELS : VESSELS.filter(v => v.segment === seg);
+  const segCfg = SEGMENTS[seg];
+  const atSea = vs.filter(v=>v.status==="at_sea").length;
+  const inPort = vs.filter(v=>["loading","discharging"].includes(v.status)).length;
+  const idle   = vs.filter(v=>v.status==="idle").length;
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:18 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:14 }}>
+        <Metric label="At Sea"    value={atSea}         sub="Currently sailing"     accent={segCfg.accent} />
+        <Metric label="In Port"   value={inPort}        sub="Loading/discharging"   accent="#fbbf24" />
+        <Metric label="Idle"      value={idle}          sub="Available"             accent="#6b7280" />
+        <Metric label="Total"     value={vs.length}     sub="In segment"            accent="#e5e7eb" />
+      </div>
+
+      <Section title="Active Vessels" accent={segCfg.color}>
+        <Table columns={[
+          { key:"imo",      label:"IMO",        mono:true },
+          { key:"name",     label:"Vessel" },
+          { key:"segment",  label:"Segment",    render: v => <SegBadge segment={v} /> },
+          { key:"sub",      label:"Class" },
+          { key:"flag",     label:"Flag" },
+          { key:"built",    label:"Built",      mono:true },
+          { key:"dwt",      label:"DWT",        mono:true },
+          ...(seg === "container" || seg === "all" ? [{ key:"teu", label:"TEU", mono:true, render: v => v || "—" }] : []),
+          { key:"owner",    label:"Owner" },
+          { key:"lastPort", label:"Last Port",  dim:true },
+          { key:"nextPort", label:"Next Port" },
+          { key:"status",   label:"Status",     render: v => <StatusPill status={v} /> },
+        ]} rows={vs} />
+      </Section>
+    </div>
+  );
+};
+
+// ─── POST-FIXTURE ─────────────────────────────────────────────
+const PostFixtureTab = ({ seg }) => {
+  const cl = seg === "all" ? CLAIMS : CLAIMS.filter(c => c.segment === seg);
+  const segCfg = SEGMENTS[seg];
+  const open   = cl.filter(c => !["agreed","paid"].includes(c.status));
+  const totClaimed = cl.reduce((a,c) => a + c.claimed, 0);
+  const totAgreed  = cl.reduce((a,c) => a + (c.agreed||0), 0);
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:18 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:14 }}>
+        <Metric label="Open Claims"    value={open.length}        sub="Awaiting resolution" accent="#fbbf24" />
+        <Metric label="Total Claimed"  value={fmt(totClaimed)}    sub="Gross demurrage"     accent="#f87171" small />
+        <Metric label="Total Agreed"   value={fmt(totAgreed)}     sub="Settled amount"      accent="#34d399" small />
+        <Metric label="Disputed"       value={cl.filter(c=>c.status==="disputed").length} sub="In dispute" accent="#f97316" />
+      </div>
+
+      <Section title="Demurrage Claims Register" accent={segCfg.color} action={<AddBtn label="+ NEW CLAIM" />}>
+        <Table columns={[
+          { key:"ref",        label:"Claim Ref",   mono:true },
+          { key:"segment",    label:"Segment",     render: v => <SegBadge segment={v} /> },
+          { key:"fixture",    label:"Fixture",     mono:true },
+          { key:"vessel",     label:"Vessel" },
+          { key:"claimant",   label:"Claimant" },
+          { key:"respondent", label:"Respondent" },
+          { key:"claimed",    label:"Claimed",     mono:true, render: v => fmt(v) },
+          { key:"agreed",     label:"Agreed",      mono:true, render: v => v ? fmt(v) : <span style={{ color:"#374151" }}>Pending</span> },
+          { key:"submitted",  label:"Submitted",   dim:true },
+          { key:"days",       label:"Age",         render: v => <span style={{ color:v>45?"#f87171":v>20?"#fbbf24":"#6b7280", fontFamily:"'DM Mono',monospace" }}>{v}d</span> },
+          { key:"status",     label:"Status",      render: v => <StatusPill status={v} /> },
+        ]} rows={cl} />
+      </Section>
+    </div>
+  );
+};
+
+// ─── FINANCE ─────────────────────────────────────────────────
+const FinanceTab = ({ seg }) => {
+  const inv = seg === "all" ? INVOICES : INVOICES.filter(i => i.segment === seg);
+  const segCfg = SEGMENTS[seg];
+  const outstanding = inv.filter(i => !["paid","cancelled"].includes(i.status));
+  const overdue     = inv.filter(i => i.status === "overdue");
+  const paid        = inv.filter(i => i.status === "paid");
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:18 }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))", gap:14 }}>
+        <Metric label="Outstanding" value={fmtM(outstanding.reduce((a,i)=>a+i.amount,0))} sub="Across all invoices" accent="#60a5fa" small />
+        <Metric label="Overdue"     value={fmtM(overdue.reduce((a,i)=>a+i.amount,0))}     sub="Past due date"       accent="#f87171" small />
+        <Metric label="Collected"   value={fmtM(paid.reduce((a,i)=>a+i.amount,0))}        sub="Paid invoices"       accent="#34d399" small />
+        <Metric label="Open"        value={outstanding.length}                              sub="Awaiting payment"   accent="#fbbf24" />
+      </div>
+
+      <Section title="Invoice Register" accent={segCfg.color} action={<AddBtn label="+ NEW INVOICE" />}>
+        <Table columns={[
+          { key:"ref",       label:"Invoice Ref",  mono:true },
+          { key:"segment",   label:"Segment",      render: v => <SegBadge segment={v} /> },
+          { key:"fixture",   label:"Fixture",      mono:true },
+          { key:"type",      label:"Type" },
+          { key:"issuer",    label:"From" },
+          { key:"recipient", label:"To" },
+          { key:"amount",    label:"Amount",       mono:true, render: v => fmt(v) },
+          { key:"issued",    label:"Issued",       dim:true },
+          { key:"due",       label:"Due" },
+          { key:"overdue",   label:"Overdue",      render: v => v > 0 ? <span style={{ color:"#f87171", fontFamily:"'DM Mono',monospace", fontWeight:700 }}>{v}d</span> : <span style={{ color:"#374151" }}>—</span> },
+          { key:"status",    label:"Status",       render: v => <StatusPill status={v} /> },
+        ]} rows={inv} />
+      </Section>
+    </div>
+  );
+};
+
+// ─── FLEET ───────────────────────────────────────────────────
+const FleetTab = ({ seg }) => {
+  const [subFilter, setSubFilter] = useState("all");
+  const vs = seg === "all" ? VESSELS : VESSELS.filter(v => v.segment === seg);
+  const segCfg = SEGMENTS[seg];
+  const subTypes = seg !== "all" ? ["all", ...(SUB_TYPES[seg]||[])] : ["all"];
+
+  const filtered = subFilter === "all" ? vs : vs.filter(v => v.sub === subFilter);
+
+  // Segment breakdown counts for "all" view
+  const segCounts = SEG_ORDER.filter(s=>s!=="all").map(s => ({
+    id: s, label: SEGMENTS[s].label, count: VESSELS.filter(v=>v.segment===s).length,
+    color: SEGMENTS[s].color, bg: SEGMENTS[s].bg, icon: SEGMENTS[s].icon
+  }));
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:18 }}>
+      {seg === "all" && (
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))", gap:12 }}>
+          {segCounts.map(s => (
+            <div key={s.id} style={{ background:s.bg, border:`1px solid ${s.color}33`,
+              borderRadius:12, padding:"14px 18px", display:"flex", flexDirection:"column", gap:4 }}>
+              <span style={{ fontSize:18 }}>{s.icon}</span>
+              <span style={{ fontSize:22, fontWeight:700, color:s.color, fontFamily:"'DM Mono',monospace" }}>{s.count}</span>
+              <span style={{ fontSize:11, color:s.color+"aa", fontWeight:600, textTransform:"uppercase", letterSpacing:"0.05em" }}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {seg !== "all" && subTypes.length > 1 && (
+        <div>
+          <div style={{ fontSize:10, color:"#4b5563", letterSpacing:"0.08em", textTransform:"uppercase", fontWeight:700, marginBottom:8 }}>Filter by Class</div>
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+            {subTypes.map(s => (
+              <button key={s} onClick={() => setSubFilter(s)} style={{
+                padding:"5px 12px", borderRadius:18,
+                background: subFilter===s ? segCfg.bg : "#0d0f14",
+                color: subFilter===s ? segCfg.color : "#6b7280",
+                border: subFilter===s ? `1px solid ${segCfg.color}44` : "1px solid #1e2128",
+                cursor:"pointer", fontSize:11, fontWeight:600
+              }}>{s}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Section title={`Fleet Register — ${filtered.length} vessel${filtered.length!==1?"s":""}`}
+        accent={segCfg.color} action={<AddBtn label="+ ADD VESSEL" />}>
+        <Table columns={[
+          { key:"imo",      label:"IMO",       mono:true },
+          { key:"name",     label:"Vessel" },
+          { key:"segment",  label:"Segment",   render: v => <SegBadge segment={v} /> },
+          { key:"sub",      label:"Class" },
+          { key:"flag",     label:"Flag" },
+          { key:"built",    label:"Built",     mono:true },
+          { key:"dwt",      label:"DWT / LOA", mono:true },
+          ...(seg==="container"||seg==="all" ? [{ key:"teu", label:"TEU", mono:true, render: v => v||"—" }] : []),
+          { key:"owner",    label:"Owner" },
+          { key:"lastPort", label:"Last Port", dim:true },
+          { key:"nextPort", label:"Next Port" },
+          { key:"status",   label:"Status",    render: v => <StatusPill status={v} /> },
+        ]} rows={filtered} />
+      </Section>
+    </div>
+  );
+};
+
+// ─── ROOT ─────────────────────────────────────────────────────
+export default function App() {
+  const [tab, setTab] = useState("overview");
+  const [seg, setSeg] = useState("all");
+
+  // Count records per segment for badges
+  const fixtureCounts = { all: FIXTURES.length };
+  SEG_ORDER.filter(s=>s!=="all").forEach(s => { fixtureCounts[s] = FIXTURES.filter(f=>f.segment===s).length; });
+
+  const TAB_CONTENT = {
+    overview:   <OverviewTab    seg={seg} />,
+    chartering: <CharteringTab  seg={seg} />,
+    operations: <OperationsTab  seg={seg} />,
+    postfixture:<PostFixtureTab seg={seg} />,
+    finance:    <FinanceTab     seg={seg} />,
+    fleet:      <FleetTab       seg={seg} />,
+  };
+
+  useEffect(() => { window.scrollTo(0,0); }, [tab, seg]);
+
+  return (
+    <div style={{ minHeight:"100vh", background:"#080a0f", fontFamily:"'Inter','Helvetica Neue',sans-serif", color:"#c9d1d9" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap');
+        * { box-sizing:border-box; margin:0; padding:0; }
+        ::-webkit-scrollbar { width:5px; height:5px; }
+        ::-webkit-scrollbar-track { background:#0a0c10; }
+        ::-webkit-scrollbar-thumb { background:#1e2128; border-radius:3px; }
+        button { font-family:inherit; }
+      `}</style>
+
+      {/* ── Top bar ── */}
+      <div style={{ height:58, borderBottom:"1px solid #13151a", padding:"0 28px",
+        display:"flex", alignItems:"center", justifyContent:"space-between",
+        position:"sticky", top:0, background:"#080a0f", zIndex:200 }}>
+        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          <div style={{ width:30, height:30, borderRadius:7,
+            background:"linear-gradient(135deg,#1d4ed8,#06b6d4)",
+            display:"flex", alignItems:"center", justifyContent:"center", fontSize:15 }}>⚓</div>
+          <div>
+            <div style={{ fontWeight:700, fontSize:14, color:"#f1f3f5", letterSpacing:"-0.01em" }}>BrokerDesk</div>
+            <div style={{ fontSize:9, color:"#374151", letterSpacing:"0.1em", textTransform:"uppercase" }}>Ship Broking Platform</div>
+          </div>
+        </div>
+
+        <nav style={{ display:"flex", gap:3 }}>
+          {NAV.map(n => (
+            <button key={n.id} onClick={() => setTab(n.id)} style={{
+              padding:"5px 13px", borderRadius:7,
+              background: tab===n.id ? "#111318" : "transparent",
+              color: tab===n.id ? "#f1f3f5" : "#4b5563",
+              border: tab===n.id ? "1px solid #1e2128" : "1px solid transparent",
+              cursor:"pointer", fontSize:12, fontWeight: tab===n.id ? 600 : 500,
+              transition:"all 0.12s"
+            }}>{n.label}</button>
+          ))}
+        </nav>
+
+        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+          <div style={{ textAlign:"right" }}>
+            <div style={{ fontSize:11, color:"#6b7280" }}>Brokerage House & Co</div>
+            <div style={{ fontSize:10, color:"#374151" }}>
+              {seg !== "all" ? (
+                <span style={{ color: SEGMENTS[seg].color }}>
+                  {SEGMENTS[seg].icon} {SEGMENTS[seg].label} desk
+                </span>
+              ) : "All segments"}
+            </div>
+          </div>
+          <div style={{ width:30, height:30, borderRadius:"50%", background:"#111318",
+            border:"1px solid #1e2128", display:"flex", alignItems:"center", justifyContent:"center", fontSize:13 }}>👤</div>
+        </div>
+      </div>
+
+      {/* ── Segment filter bar ── */}
+      <SegmentBar active={seg} onChange={setSeg} counts={fixtureCounts} />
+
+      {/* ── Page header ── */}
+      <div style={{ padding:"18px 28px 0", display:"flex", alignItems:"center", justifyContent:"space-between" }}>
+        <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+          {seg !== "all" && (
+            <div style={{ width:40, height:40, borderRadius:10,
+              background: SEGMENTS[seg].bg, border:`1px solid ${SEGMENTS[seg].color}33`,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontSize:20, color: SEGMENTS[seg].color }}>
+              {SEGMENTS[seg].icon}
+            </div>
+          )}
+          <div>
+            <h1 style={{ fontSize:20, fontWeight:700, color:"#f1f3f5", letterSpacing:"-0.02em" }}>
+              {NAV.find(n=>n.id===tab)?.label}
+              {seg !== "all" && <span style={{ color: SEGMENTS[seg].color, marginLeft:8 }}>— {SEGMENTS[seg].label}</span>}
+            </h1>
+            <p style={{ fontSize:11, color:"#374151", marginTop:2 }}>
+              {new Date().toLocaleDateString("en-GB",{ weekday:"long", year:"numeric", month:"long", day:"numeric" })}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Main content ── */}
+      <main style={{ padding:"18px 28px 48px" }}>
+        {TAB_CONTENT[tab]}
+      </main>
+    </div>
+  );
+}
