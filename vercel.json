@@ -1,0 +1,21 @@
+{
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/" }
+  ]
+}
+```
+
+**5. Click `Commit changes`**
+
+Vercel will automatically detect the new file and redeploy within about 60 seconds.
+
+---
+
+## If that doesn't fix it
+
+The other common cause is the project wasn't set up as a React/Vite app correctly in Vercel. Check these settings in Vercel under **Settings → General**:
+```
+Framework Preset:     Vite
+Build Command:        vite build
+Output Directory:     dist
+Install Command:      npm install
